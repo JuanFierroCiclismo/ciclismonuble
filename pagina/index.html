@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VeloScore PRO - Gestor de Competencias y Salidas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+
+<script>
+/********************************************************* * LOGICA DE REPARACIÓN Y PERSISTENCIA
+ * Integra los datos del moderador a la vista pública
+ */
+
+// 1. Guardar cambios desde el formulario de moderador
+function guardarPortada(event) {
+    event.preventDefault();
+    
+    const config = {
+        titulo: document.getElementById('portada-titulo-input').value,
+        subtitulo: document.getElementById('portada-subtitulo-input').value,
+        btnTexto: document.getElementById('portada-btn-input').value,
+        contactoFono: document.getElementById('portada-contacto-fono').value,
+        contactoEmail: document.getElementById('portada-contacto-email').value,
+        contactoInsta: document.getElementById('portada-contacto-insta').value,
+        // Nota: Las imágenes requieren convertir a base64 para localStorage si son archivos locales
+    };
+
+    localStorage.setItem('configuracionPortada', JSON.stringify(config));
+    alert('Portada actualizada correctamente.');
+    cargarPortada(); // Actualizar vista inmediatamente
+}
+
+// 2. Cargar los datos en la vista pública
+function cargarPortada() {
+    const data = JSON.parse(localStorage.getItem('configuracionPortada'));
+    if (!data) return;
+
+    // Actualizar elementos del Hero
+    if (document.getElementById('hero-title')) document.getElementById('hero-title').innerText = data.titulo;
+    if (document.getElementById('hero-subtitle')) document.getElementById('hero-subtitle').innerText = data.subtitulo;
+    if (document.getElementById('hero-btn')) document.getElementById('hero-btn').innerHTML = `${data.btnTexto} <i class="fa-solid fa-arrow-down"></i>`;
+
+    // Actualizar Contacto
+    const contactoDiv = document.getElementById('hero-contacto-info');
+    if (contactoDiv) {
+        contactoDiv.innerHTML = `
+            <span><i class="fa-brands fa-whatsapp"></i> ${data.contactoFono}</span>
+            <span><i class="fa-solid fa-envelope"></i> ${data.contactoEmail}</span>
+            <span><i class="fa-brands fa-instagram"></i> ${data.contactoInsta}</span>
+        `;
+    }
+}
+
+// 3. Mejora visual para Auspiciadores (Agrandar visibilidad)
+function renderizarAuspiciadores(listaUrls) {
+    const contenedor = document.getElementById('hero-sponsors');
+    contenedor.innerHTML = ""; // Limpiar
+    
+    listaUrls.forEach(url => {
+        const img = document.createElement('img');
+        img.src = url;
+        // Estilos para visibilidad grande
+        img.style.height = "80px"; 
+        img.style.width = "auto";
+        img.style.margin = "10px";
+        img.style.filter = "brightness(0) invert(1)"; // Si tus logos son oscuros, esto los vuelve blancos
+        contenedor.appendChild(img);
+    });
+}
+
+// Ejecutar al cargar la página
+window.onload = () => {
+    cargarPortada();
+    // Aquí puedes llamar a una función que cargue tus eventos si ya tienes datos guardados
+};
+
+// Función para cambiar de pestañas (Moderador vs Inicio)
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+    document.getElementById(tabId).classList.remove('hidden');
+}
+</script>
+
+
+
+
+
+
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+
+    <!-- BARRA DE NAVEGACIÓN -->
+    <nav class="bg-slate-950 border-b border-slate-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-500 text-slate-950 p-2 rounded-lg font-black tracking-wider text-sm flex items-center gap-1">
+                        <i class="fa-solid fa-bicycle text-lg"></i> VELOSCORE <span class="bg-slate-950 text-emerald-400 px-1 rounded text-xs">PRO</span>
+                    </div>
+                    <span class="text-slate-400 text-xs hidden sm:inline">| Infociclismo Ñuble</span>
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="switchTab('tab-carreras')" id="nav-btn-carreras" class="nav-btn text-emerald-400 font-medium text-sm flex items-center gap-2 px-3 py-2 rounded-md transition-all hover:bg-slate-800">
+                        <i class="fa-solid fa-house"></i> Inicio y Eventos
+                    </button>
+                    <button onclick="switchTab('tab-moderador')" id="nav-btn-moderador" class="nav-btn text-slate-400 hover:text-white font-medium text-sm flex items-center gap-2 px-3 py-2 rounded-md transition-all hover:bg-slate-800">
+                        <i class="fa-solid fa-lock"></i> Moderador
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- PESTAÑA: INICIO Y EVENTOS -->
+        <section id="tab-carreras" class="tab-content space-y-12">
+            
+            <!-- HERO BANNER DINÁMICO -->
+            <div id="hero-banner" class="relative rounded-3xl overflow-hidden min-h-[480px] flex flex-col justify-between p-8 bg-cover bg-center border border-slate-800 transition-all duration-300">
+                <div class="absolute inset-0 bg-slate-950/85 backdrop-blur-[1px]"></div>
+                
+                <div class="relative z-10 flex flex-wrap items-center justify-between gap-4 w-full border-b border-slate-800/40 pb-4">
+                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">
+                        Plataforma Oficial Ñuble 2026
+                    </span>
+                    <div id="hero-contacto-info" class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                        <!-- Contacto Dinámico -->
+                    </div>
+                </div>
+
+                <div class="relative z-10 text-center max-w-3xl space-y-6 mx-auto py-8">
+                    <h1 id="hero-title" class="text-4xl md:text-6xl font-black text-white tracking-tight leading-none drop-shadow-md">
+                        Cargando Portada...
+                    </h1>
+                    <p id="hero-subtitle" class="text-slate-300 text-base md:text-xl font-normal leading-relaxed max-w-2xl mx-auto">
+                        Cargando descripción de la portada...
+                    </p>
+                    <div class="pt-4">
+                        <a href="#seccion-interactiva" id="hero-btn" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold px-8 py-3.5 rounded-xl transition-all shadow-lg shadow-emerald-500/20 inline-flex items-center gap-2">
+                            Explorar Eventos <i class="fa-solid fa-arrow-down"></i>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="relative z-10 border-t border-slate-800/60 pt-4 mt-4 w-full">
+                    <p class="text-[10px] uppercase font-bold tracking-widest text-slate-500 text-center mb-2">Auspiciadores Oficiales</p>
+                    <div id="hero-sponsors" class="flex flex-wrap items-center justify-center gap-6 min-h-[32px]">
+                        <!-- Sponsors Dinámicos -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN INTERACTIVA DE EVENTOS -->
+            <div id="seccion-interactiva" class="space-y-8">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div>
+                        <h2 class="text-3xl font-extrabold text-white tracking-tight">Cartelera de Actividades</h2>
+                        <p class="text-slate-400 mt-1">Navega a través del calendario mensual interactivo o la cartelera de eventos.</p>
+                    </div>
+                    
+                    <div class="flex gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800 self-start">
+                        <button id="btn-view-list" onclick="setViewMode('list')" class="px-4 py-2 rounded-lg font-bold text-xs bg-emerald-500 text-slate-950 flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-list-ul"></i> Vista de Cartas
+                        </button>
+                        <button id="btn-view-calendar" onclick="setViewMode('calendar')" class="px-4 py-2 rounded-lg font-bold text-xs text-slate-400 hover:text-white flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-calendar-days"></i> Calendario Mensual
+                        </button>
+                    </div>
+                </div>
+
+                <div id="container-filtros" class="flex flex-wrap gap-2">
+                    <button onclick="filtrarEventos('todos')" class="filter-btn bg-emerald-500 text-slate-950 px-4 py-2 rounded-lg text-xs font-bold transition-all">Todos</button>
+                    <button onclick="filtrarEventos('Carrera')" class="filter-btn bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg text-xs font-bold transition-all">Carreras</button>
+                    <button onclick="filtrarEventos('Entrenamiento')" class="filter-btn bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg text-xs font-bold transition-all">Entrenamientos</button>
+                    <button onclick="filtrarEventos('Salida Grupal')" class="filter-btn bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg text-xs font-bold transition-all">Salidas Grupales</button>
+                </div>
+
+                <!-- CONTENEDOR VISTA LISTA (CARTAS) -->
+                <div id="grid-carreras" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    <!-- Eventos cargados dinámicamente -->
+                </div>
+
+                <!-- CONTENEDOR VISTA CALENDARIO -->
+                <div id="container-calendario" class="hidden bg-slate-950 p-6 rounded-3xl border border-slate-800 max-w-4xl mx-auto shadow-xl">
+                    <div class="flex items-center justify-between mb-6">
+                        <button onclick="prevMonth()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white w-10 h-10 rounded-lg flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <h3 id="calendar-month-title" class="text-xl font-black text-white tracking-wide"></h3>
+                        <button onclick="nextMonth()" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white w-10 h-10 rounded-lg flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <div id="calendar-grid-header" class="grid grid-cols-7 gap-1 border-b border-slate-800 pb-2 mb-2 text-center text-xs font-bold text-slate-400">
+                        <!-- Cabecera de días -->
+                    </div>
+                    <div id="calendar-grid-days" class="grid grid-cols-7 gap-1 bg-slate-900/40 p-1 rounded-xl min-h-[300px]">
+                        <!-- Días dinámicos -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PESTAÑA: MODERADOR / ADMIN -->
+        <section id="tab-moderador" class="tab-content hidden">
+            <!-- LOGIN DE ADMINISTRADOR -->
+            <div id="admin-login" class="max-w-md mx-auto bg-slate-950 p-8 rounded-2xl border border-slate-800 shadow-2xl mt-12">
+                <div class="text-center mb-6">
+                    <div class="w-16 h-16 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fa-solid fa-shield-halved text-2xl"></i>
+                    </div>
+                    <h2 class="text-xl font-bold text-white">Consola de Moderación</h2>
+                    <p class="text-slate-400 text-sm mt-1">Ingresa tu contraseña para acceder al panel de administración. (Defecto: admin123)</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Clave de Acceso</label>
+                        <input type="password" id="admin-password" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-emerald-500 transition-colors">
+                    </div>
+                    <button onclick="verifyAdminPassword()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-right-to-bracket"></i> Ingresar al Sistema
+                    </button>
+                    <p id="login-error" class="text-red-400 text-sm text-center hidden">Clave incorrecta. Inténtalo de nuevo.</p>
+                </div>
+            </div>
+
+            <!-- TABLERO DE ADMINISTRACIÓN -->
+            <div id="admin-dashboard" class="hidden space-y-8">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                    <div>
+                        <h2 class="text-2xl font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-toolbox text-emerald-400"></i> Panel de Administración
+                        </h2>
+                        <p class="text-slate-400 text-sm">Crea eventos, edita publicidad y gestiona los participantes registrados.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-3 w-full lg:w-auto">
+                        <button onclick="confirmarReinicio()" class="bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-slate-950 font-bold px-4 py-2.5 rounded-lg text-sm flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-arrows-rotate"></i> Limpiar Todo
+                        </button>
+                        <button onclick="logoutAdmin()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium px-4 py-2.5 rounded-lg text-sm flex items-center gap-2 transition-colors">
+                            <i class="fa-solid fa-sign-out-alt"></i> Salir
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- COLUMNA IZQUIERDA: DISEÑO DE PORTADA Y CONFIGURACIÓN -->
+                    <div class="lg:col-span-5 space-y-8">
+                        
+                        <!-- CONFIGURAR PORTADA -->
+                        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                            <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-palette text-emerald-400"></i> Diseñar Portada Principal
+                            </h3>
+                            <form id="form-portada" onsubmit="guardarPortada(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Título de Portada</label>
+                                    <input type="text" id="portada-titulo-input" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Subtítulo Descriptivo</label>
+                                    <textarea id="portada-subtitulo-input" rows="2" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500"></textarea>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Texto del Botón</label>
+                                        <input type="text" id="portada-btn-input" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Imagen de Fondo</label>
+                                        <input type="file" id="portada-bg-file" accept="image/*" class="w-full text-xs text-slate-400 file:mr-3 file:py-1 file:px-2 file:rounded file:border-0 file:bg-emerald-500/10 file:text-emerald-400">
+                                    </div>
+                                </div>
+
+                                <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-850 space-y-3">
+                                    <p class="text-xs font-bold text-emerald-400"><i class="fa-solid fa-address-book"></i> Contacto para Visitantes (Portada)</p>
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                        <div>
+                                            <label class="block text-[10px] text-slate-400 mb-0.5">WhatsApp / Cel</label>
+                                            <input type="text" id="portada-contacto-fono" placeholder="+569..." class="w-full bg-slate-950 border border-slate-800 rounded-md px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] text-slate-400 mb-0.5">Email Público</label>
+                                            <input type="email" id="portada-contacto-email" placeholder="hola@..." class="w-full bg-slate-950 border border-slate-800 rounded-md px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] text-slate-400 mb-0.5">Instagram</label>
+                                            <input type="text" id="portada-contacto-insta" placeholder="@..." class="w-full bg-slate-950 border border-slate-800 rounded-md px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Auspiciadores de Portada (Múltiples)</label>
+                                    <input type="file" accept="image/*" onchange="subirAuspiciadorPortada(event)" class="w-full text-xs text-slate-400 file:mr-3 file:py-1 file:px-2 file:rounded file:border-0 file:bg-emerald-500/10 file:text-emerald-400 mb-2">
+                                    <div id="preview-auspiciadores-portada" class="flex flex-wrap gap-2 p-2 bg-slate-900 rounded-lg border border-slate-800 min-h-[50px]"></div>
+                                </div>
+
+                                <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-2 rounded-lg text-xs transition-colors">
+                                    Actualizar Banner de Portada
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- CARGAR NUEVO EVENTO -->
+                        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                            <h3 id="form-carrera-titulo" class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-circle-plus text-emerald-400"></i> Cargar Nuevo Evento
+                            </h3>
+                            <form id="form-nueva-carrera" onsubmit="guardarCarrera(event)" class="space-y-4">
+                                <input type="hidden" id="edit-carrera-id">
+                                
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Nombre del evento *</label>
+                                    <input type="text" id="add-carrera-nombre" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Descripción</label>
+                                    <textarea id="add-carrera-desc" rows="2" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500"></textarea>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Tipo de Actividad</label>
+                                        <select id="add-carrera-actividad" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                            <option value="Carrera">Carrera</option>
+                                            <option value="Entrenamiento">Entrenamiento</option>
+                                            <option value="Salida Grupal">Salida Grupal</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Modalidad / Disciplina</label>
+                                        <select id="add-carrera-tipo" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                            <option value="Ruta">Ruta</option>
+                                            <option value="MTB">MTB</option>
+                                            <option value="Gravel">Gravel</option>
+                                            <option value="XCO">XCO</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Fecha *</label>
+                                        <input type="date" id="add-carrera-fecha" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Distancia (km)</label>
+                                        <input type="number" id="add-carrera-distancia" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Hora de Largada</label>
+                                        <input type="time" id="add-carrera-hora" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Cupo Límite</label>
+                                        <input type="number" id="add-carrera-cupo" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Lugar de encuentro</label>
+                                        <input type="text" id="add-carrera-lugar" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Contacto del Evento</label>
+                                        <input type="text" id="add-carrera-contacto-evento" placeholder="Ej: +569... o info@..." class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="border-t border-slate-800/80 pt-3 space-y-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Afiche / Imagen (Opcional)</label>
+                                        <input type="file" id="add-carrera-img-file" accept="image/*" class="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-emerald-500/10 file:text-emerald-400">
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Auspiciadores del Evento (Múltiples)</label>
+                                        <input type="file" accept="image/*" onchange="subirAuspiciadorEvento(event)" class="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-emerald-500/10 file:text-emerald-400 mb-2">
+                                        <div id="preview-auspiciadores-evento" class="flex flex-wrap gap-2 p-2 bg-slate-900 rounded-lg border border-slate-800 min-h-[50px]"></div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Bases / Reglamento</label>
+                                        <input type="file" id="add-carrera-doc-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" class="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-emerald-500/10 file:text-emerald-400">
+                                    </div>
+                                </div>
+
+                                <div class="border-t border-slate-800/80 pt-3 space-y-3">
+                                    <div class="flex items-center gap-2">
+                                        <input type="checkbox" id="add-carrera-costo" onchange="toggleFormContacto()" class="accent-emerald-500 w-4 h-4 rounded">
+                                        <label for="add-carrera-costo" class="text-xs font-semibold text-slate-300">Inscripción pagada (Requiere comprobante)</label>
+                                    </div>
+                                    <div id="container-contacto" class="hidden">
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Contacto de envío de pago</label>
+                                        <input type="text" id="add-carrera-contacto" placeholder="Ej: +56912345678 o pago@veloclick.com" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="flex gap-2 pt-2">
+                                    <button type="button" id="btn-cancelar-edicion" onclick="cancelarEdicion()" class="hidden w-1/3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 rounded-lg text-sm transition-colors">
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" id="btn-submit-carrera" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-2 rounded-lg text-sm transition-colors">
+                                        Cargar Evento
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- COLUMNA DERECHA: GESTIÓN DE PARTICIPANTES Y EVENTOS ACTIVOS -->
+                    <div class="lg:col-span-7 space-y-8">
+                        <!-- SEGURIDAD DE ACCESO -->
+                        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                            <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-key text-emerald-400"></i> Seguridad de Acceso
+                            </h3>
+                            <form onsubmit="cambiarContrasena(event)" class="space-y-4">
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Clave Actual</label>
+                                        <input type="password" id="clave-actual" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Nueva Clave</label>
+                                        <input type="password" id="clave-nueva" required class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                                    </div>
+                                    <div class="flex items-end">
+                                        <button type="submit" class="w-full bg-emerald-500/10 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 font-bold py-2 px-4 rounded-lg text-xs transition-colors border border-emerald-500/30">
+                                            Actualizar Clave
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- PANEL DE GESTIÓN RÁPIDA -->
+                        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 space-y-6">
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
+                                <i class="fa-solid fa-calendar-check text-emerald-400"></i> Control de Inscripciones y Eventos
+                            </h3>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Seleccionar Actividad</label>
+                                <select id="admin-select-eventos" onchange="actualizarTablaAdmin()" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-emerald-500">
+                                    <option value="">Selecciona un evento para ver los inscritos...</option>
+                                </select>
+                            </div>
+
+                            <div id="admin-tabla-container" class="hidden space-y-4">
+                                <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-900 p-4 rounded-xl border border-slate-800">
+                                    <div class="text-sm">
+                                        <span class="text-slate-400">Cupos: </span>
+                                        <span id="admin-stats-cupos" class="font-bold text-white">0/0</span>
+                                    </div>
+                                    <button onclick="descargarExcel()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs flex items-center gap-2 transition-colors">
+                                        <i class="fa-solid fa-file-excel text-base"></i> Exportar a Excel
+                                    </button>
+                                </div>
+
+                                <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/40">
+                                    <table class="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr class="bg-slate-950 text-slate-400 border-b border-slate-800">
+                                                <th class="p-3 font-semibold">Participante</th>
+                                                <th class="p-3 font-semibold">Identificación / Club</th>
+                                                <th class="p-3 font-semibold">Categoría / Sangre</th>
+                                                <th class="p-3 font-semibold">Emergencia</th>
+                                                <th class="p-3 font-semibold">Comprobante</th>
+                                                <th class="p-3 font-semibold">Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="admin-tabla-inscritos" class="divide-y divide-slate-800/60">
+                                            <!-- Renderizado dinámico -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- LISTA DE EVENTOS PARA MODIFICAR/ELIMINAR -->
+                        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 space-y-4">
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
+                                <i class="fa-solid fa-gear text-emerald-400"></i> Eventos Activos en el Sistema
+                            </h3>
+                            <div id="admin-lista-eventos" class="space-y-3">
+                                <!-- Botones de edición/eliminación de eventos -->
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL DE INSCRIPCIÓN (FORMULARIO ADAPTADO CON MÁS DATOS) -->
+    <div id="modal-inscripcion" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center z-50 hidden p-4 overflow-y-auto">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg p-6 md:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto">
+            <button onclick="cerrarModalInscripcion()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="text-center">
+                <h2 id="modal-evento-titulo" class="text-2xl font-black text-white">Formulario de Inscripción</h2>
+                <p class="text-slate-400 text-sm mt-1">Ingresa los datos solicitados de forma correcta.</p>
+            </div>
+            
+            <form id="form-inscripcion-participante" onsubmit="registrarParticipante(event)" class="space-y-4">
+                <input type="hidden" id="inscripcion-carrera-id">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Nombre Completo *</label>
+                        <input type="text" id="part-nombre" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">RUT / DNI / Pasaporte *</label>
+                        <input type="text" id="part-rut" required placeholder="12.345.678-9" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Correo Electrónico *</label>
+                        <input type="email" id="part-email" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Celular de Contacto *</label>
+                        <input type="tel" id="part-fono" required placeholder="+569..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Club / Team Ciclista (Opcional)</label>
+                        <input type="text" id="part-club" placeholder="Ej: Ñuble Ciclismo" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Grupo Sanguíneo *</label>
+                        <select id="part-sangre" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none">
+                            <option value="">Selecciona...</option>
+                            <option value="O+">O Rh+</option>
+                            <option value="O-">O Rh-</option>
+                            <option value="A+">A Rh+</option>
+                            <option value="A-">A Rh-</option>
+                            <option value="B+">B Rh+</option>
+                            <option value="B-">B Rh-</option>
+                            <option value="AB+">AB Rh+</option>
+                            <option value="AB-">AB Rh-</option>
+                            <option value="No sabe">No lo sé</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN DE CATEGORÍAS COMPLETA -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Categoría Deportiva *</label>
+                    <select id="part-categoria" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500">
+                        <option value="">Selecciona una categoría...</option>
+                        <option value="Elite (Damas / Varones)">Elite (Damas / Varones)</option>
+                        <option value="Master A (30 a 39 años)">Master A (30 a 39 años)</option>
+                        <option value="Master B (40 a 49 años)">Master B (40 a 49 años)</option>
+                        <option value="Master C (50 a 59 años)">Master C (50 a 59 años)</option>
+                        <option value="Master D (60 años y más)">Master D (60 años y más)</option>
+                        <option value="Novicios (Varones)">Novicios (Varones)</option>
+                        <option value="Damas A (Hasta 39 años)">Damas A (Hasta 39 años)</option>
+                        <option value="Damas B (40 años y más)">Damas B (40 años y más)</option>
+                        <option value="Promocional (Aficionados)">Promocional (Aficionados)</option>
+                        <option value="Infantil / Juvenil">Infantil / Juvenil (Menores de 18)</option>
+                        <option value="Gravel Open">Gravel Open (Multigénero)</option>
+                    </select>
+                </div>
+
+                <!-- DATOS DE SEGURIDAD EN RUTA -->
+                <div class="bg-slate-950/50 p-3 rounded-xl border border-slate-800 space-y-3">
+                    <p class="text-xs font-bold text-emerald-400"><i class="fa-solid fa-heart-pulse"></i> Seguridad y Contacto de Emergencia</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 uppercase mb-1">Contacto de Emergencia *</label>
+                            <input type="text" id="part-emergencia-nombre" required placeholder="Nombre contacto" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 uppercase mb-1">Teléfono Emergencia *</label>
+                            <input type="tel" id="part-emergencia-fono" required placeholder="+569..." class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COMPROBANTE DE PAGO -->
+                <div id="part-pago-container" class="hidden border-t border-slate-800/80 pt-3">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-1">Adjuntar Comprobante de Pago *</label>
+                    <input type="file" id="part-pago-file" accept="image/*,.pdf" class="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-emerald-500/10 file:text-emerald-400">
+                    <p class="text-[10px] text-slate-500 mt-1" id="info-pago-txt"></p>
+                </div>
+
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="cerrarModalInscripcion()" class="w-1/3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-sm transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-2.5 rounded-xl text-sm transition-colors">
+                        Confirmar Inscripción
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- BASE DE DATOS LOCALES ---
+        let base_portada = {
+            titulo: "VeloScore PRO",
+            subtitulo: "La plataforma de gestión para ciclistas, entrenamientos y competencias oficiales en la Región del Ñuble.",
+            btnText: "Explorar Eventos",
+            bgImg: "https://images.unsplash.com/photo-1541614101331-1a5a3a194e92?q=80&w=1200&auto=format&fit=crop",
+            contacto: { fono: "+56912345678", email: "contacto@veloclick.com", insta: "@veloclick_nuble" },
+            auspiciadores: []
+        };
+
+        let eventos = [];
+        let inscritos = [];
+        let viewMode = 'list'; 
+        let filterActive = 'todos';
+        let currentMonth = new Date().getMonth();
+        let currentYear = new Date().getFullYear();
+
+        // Inicializar Datos de Portada y Almacenamiento Local
+        if (!localStorage.getItem('veloclick_portada')) {
+            localStorage.setItem('veloclick_portada', JSON.stringify(base_portada));
+        } else {
+            base_portada = JSON.parse(localStorage.getItem('veloclick_portada'));
+        }
+
+        if (localStorage.getItem('veloclick_eventos')) {
+            eventos = JSON.parse(localStorage.getItem('veloclick_eventos'));
+        }
+        if (localStorage.getItem('veloclick_inscritos')) {
+            inscritos = JSON.parse(localStorage.getItem('veloclick_inscritos'));
+        }
+
+        // Renderizado inicial al cargar la página
+        document.addEventListener("DOMContentLoaded", () => {
+            renderizarPortada();
+            renderizarEventos();
+            actualizarSelectEventos();
+        });
+
+        // --- SISTEMA DE PESTAÑAS ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(tabId).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-emerald-400');
+                btn.classList.add('text-slate-400');
+            });
+            const activeBtn = tabId === 'tab-carreras' ? 'nav-btn-carreras' : 'nav-btn-moderador';
+            document.getElementById(activeBtn).classList.add('text-emerald-400');
+            document.getElementById(activeBtn).classList.remove('text-slate-400');
+
+            if (tabId === 'tab-moderador') {
+                document.getElementById('admin-password').value = '';
+                document.getElementById('login-error').classList.add('hidden');
+                // Al ingresar al panel re-llenamos el formulario con la última portada activa
+                cargarFormularioPortada();
+            }
+        }
+
+        // --- RENDERIZADO DE PORTADA (SOLUCIONA PROBLEMA DE REFLEJO EN MODERADOR) ---
+        function renderizarPortada() {
+            const data = JSON.parse(localStorage.getItem('veloclick_portada')) || base_portada;
+            
+            document.getElementById('hero-banner').style.backgroundImage = `url('${data.bgImg}')`;
+            document.getElementById('hero-title').innerText = data.titulo;
+            document.getElementById('hero-subtitle').innerText = data.subtitulo;
+            document.getElementById('hero-btn').innerHTML = `${data.btnText} <i class="fa-solid fa-arrow-down"></i>`;
+
+            // Contactos en Header
+            const containerContacto = document.getElementById('hero-contacto-info');
+            containerContacto.innerHTML = '';
+            if (data.contacto.fono) {
+                containerContacto.innerHTML += `<span class="flex items-center gap-1"><i class="fa-solid fa-phone text-emerald-400"></i> ${data.contacto.fono}</span>`;
+            }
+            if (data.contacto.email) {
+                containerContacto.innerHTML += `<span class="flex items-center gap-1"><i class="fa-solid fa-envelope text-emerald-400"></i> ${data.contacto.email}</span>`;
+            }
+            if (data.contacto.insta) {
+                containerContacto.innerHTML += `<span class="flex items-center gap-1"><i class="fa-brands fa-instagram text-emerald-400"></i> ${data.contacto.insta}</span>`;
+            }
+
+            // Auspiciadores
+            const containerSponsors = document.getElementById('hero-sponsors');
+            containerSponsors.innerHTML = '';
+            if (data.auspiciadores && data.auspiciadores.length > 0) {
+                data.auspiciadores.forEach(src => {
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.className = "h-8 object-contain opacity-70 hover:opacity-100 transition-opacity rounded";
+                    containerSponsors.appendChild(img);
+                });
+            } else {
+                containerSponsors.innerHTML = '<p class="text-xs text-slate-600">No hay auspiciadores registrados</p>';
+            }
+        }
+
+        function cargarFormularioPortada() {
+            const data = JSON.parse(localStorage.getItem('veloclick_portada')) || base_portada;
+            document.getElementById('portada-titulo-input').value = data.titulo;
+            document.getElementById('portada-subtitulo-input').value = data.subtitulo;
+            document.getElementById('portada-btn-input').value = data.btnText;
+            document.getElementById('portada-contacto-fono').value = data.contacto.fono || '';
+            document.getElementById('portada-contacto-email').value = data.contacto.email || '';
+            document.getElementById('portada-contacto-insta').value = data.contacto.insta || '';
+            
+            // Preview de Sponsors cargados
+            const container = document.getElementById('preview-auspiciadores-portada');
+            container.innerHTML = '';
+            data.auspiciadores.forEach((src, idx) => {
+                const div = document.createElement('div');
+                div.className = "relative w-12 h-12 bg-slate-800 border border-slate-700 rounded p-1 flex items-center justify-center";
+                div.innerHTML = `
+                    <img src="${src}" class="max-w-full max-h-full object-contain">
+                    <button type="button" onclick="eliminarAuspiciadorPortada(${idx})" class="absolute -top-1 -right-1 bg-red-500 hover:bg-red-600 rounded-full w-4 h-4 flex items-center justify-center text-[10px] text-white">×</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Guardar Datos del Formulario de Portada
+        function guardarPortada(e) {
+            e.preventDefault();
+            const data = JSON.parse(localStorage.getItem('veloclick_portada')) || base_portada;
+            
+            data.titulo = document.getElementById('portada-titulo-input').value;
+            data.subtitulo = document.getElementById('portada-subtitulo-input').value;
+            data.btnText = document.getElementById('portada-btn-input').value;
+            data.contacto = {
+                fono: document.getElementById('portada-contacto-fono').value,
+                email: document.getElementById('portada-contacto-email').value,
+                insta: document.getElementById('portada-contacto-insta').value
+            };
+
+            const bgFileInput = document.getElementById('portada-bg-file');
+            if (bgFileInput.files.length > 0) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    data.bgImg = evt.target.result;
+                    localStorage.setItem('veloclick_portada', JSON.stringify(data));
+                    renderizarPortada();
+                    alert("¡Portada y fondo actualizados con éxito!");
+                }
+                reader.readAsDataURL(bgFileInput.files[0]);
+            } else {
+                localStorage.setItem('veloclick_portada', JSON.stringify(data));
+                renderizarPortada();
+                alert("¡Portada actualizada con éxito!");
+            }
+        }
+
+        function subirAuspiciadorPortada(e) {
+            if (e.target.files.length > 0) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    const data = JSON.parse(localStorage.getItem('veloclick_portada')) || base_portada;
+                    data.auspiciadores.push(evt.target.result);
+                    localStorage.setItem('veloclick_portada', JSON.stringify(data));
+                    cargarFormularioPortada();
+                    renderizarPortada();
+                }
+                reader.readAsDataURL(e.target.files[0]);
+            }
+        }
+
+        function eliminarAuspiciadorPortada(idx) {
+            const data = JSON.parse(localStorage.getItem('veloclick_portada')) || base_portada;
+            data.auspiciadores.splice(idx, 1);
+            localStorage.setItem('veloclick_portada', JSON.stringify(data));
+            cargarFormularioPortada();
+            renderizarPortada();
+        }
+
+        // --- SISTEMA DE EVENTOS ---
+        function renderizarEventos() {
+            const grid = document.getElementById('grid-carreras');
+            grid.innerHTML = '';
+
+            const listado = filterActive === 'todos' ? eventos : eventos.filter(e => e.actividad === filterActive);
+
+            if (listado.length === 0) {
+                grid.innerHTML = '<p class="col-span-full text-center text-slate-500 py-12">No hay actividades planificadas por el momento.</p>';
+                return;
+            }
+
+            listado.forEach(e => {
+                const countInscritos = inscritos.filter(i => i.carreraId === e.id).length;
+                const card = document.createElement('div');
+                card.className = "bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden hover:border-emerald-500/30 transition-all flex flex-col justify-between";
+                
+                const backgroundCard = e.img || "https://images.unsplash.com/photo-1544192240-4a34feb0104c?q=80&w=600&auto=format&fit=crop";
+
+                card.innerHTML = `
+                    <div>
+                        <div class="relative h-48 bg-cover bg-center" style="background-image: url('${backgroundCard}')">
+                            <span class="absolute top-3 left-3 bg-slate-900/90 text-emerald-400 text-[10px] font-extrabold tracking-wider px-3 py-1 rounded-full uppercase border border-slate-800">
+                                ${e.actividad} | ${e.tipo}
+                            </span>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <h3 class="text-xl font-bold text-white line-clamp-1">${e.nombre}</h3>
+                            <p class="text-xs text-slate-400 line-clamp-2">${e.desc || "Sin descripción disponible."}</p>
+                            
+                            <div class="grid grid-cols-2 gap-2 text-xs border-t border-b border-slate-800/60 py-3 text-slate-300">
+                                <div><i class="fa-solid fa-calendar text-emerald-500 mr-1.5"></i> ${invertirFecha(e.fecha)}</div>
+                                <div><i class="fa-solid fa-clock text-emerald-500 mr-1.5"></i> ${e.hora || 'No disp.'} hrs</div>
+                                <div><i class="fa-solid fa-road text-emerald-500 mr-1.5"></i> ${e.distancia} Km</div>
+                                <div><i class="fa-solid fa-location-dot text-emerald-500 mr-1.5"></i> ${e.lugar || 'Por definir'}</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="px-6 pb-6 pt-2 flex items-center justify-between gap-4">
+                        <div class="text-xs">
+                            <span class="text-slate-400">Cupos: </span>
+                            <span class="font-bold text-white">${countInscritos}/${e.cupo}</span>
+                        </div>
+                        <button onclick="abrirModalInscripcion('${e.id}')" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-user-plus"></i> Inscribirse
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            if (viewMode === 'calendar') {
+                renderizarCalendario();
+            }
+        }
+
+        // --- SISTEMA DE INSCRIPCIÓN DE PARTICIPANTES (CAMPOS EXTENDIDOS) ---
+        function abrirModalInscripcion(carreraId) {
+            const ev = eventos.find(e => e.id === carreraId);
+            if (!ev) return;
+
+            const countInscritos = inscritos.filter(i => i.carreraId === carreraId).length;
+            if (countInscritos >= parseInt(ev.cupo)) {
+                alert("¡Cupos agotados para esta actividad!");
+                return;
+            }
+
+            document.getElementById('inscripcion-carrera-id').value = carreraId;
+            document.getElementById('modal-evento-titulo').innerText = `Inscripción: ${ev.nombre}`;
+            
+            // Configurar Campo Pago si requiere
+            const containerPago = document.getElementById('part-pago-container');
+            if (ev.costo) {
+                containerPago.classList.remove('hidden');
+                document.getElementById('info-pago-txt').innerText = `Para validar, realiza transferencia y envía comprobante al contacto: ${ev.contacto}`;
+                document.getElementById('part-pago-file').setAttribute('required', 'true');
+            } else {
+                containerPago.classList.add('hidden');
+                document.getElementById('part-pago-file').removeAttribute('required');
+            }
+
+            document.getElementById('modal-inscripcion').classList.remove('hidden');
+        }
+
+        function registrarParticipante(e) {
+            e.preventDefault();
+            const carreraId = document.getElementById('inscripcion-carrera-id').value;
+
+            const nuevoParticipante = {
+                id: 'part_' + Date.now(),
+                carreraId: carreraId,
+                nombre: document.getElementById('part-nombre').value,
+                rut: document.getElementById('part-rut').value,
+                email: document.getElementById('part-email').value,
+                fono: document.getElementById('part-fono').value,
+                club: document.getElementById('part-club').value || "Particular",
+                sangre: document.getElementById('part-sangre').value,
+                categoria: document.getElementById('part-categoria').value,
+                emergenciaNombre: document.getElementById('part-emergencia-nombre').value,
+                emergenciaFono: document.getElementById('part-emergencia-fono').value,
+                comprobante: ""
+            };
+
+            const filePagoInput = document.getElementById('part-pago-file');
+            if (!document.getElementById('part-pago-container').classList.contains('hidden') && filePagoInput.files.length > 0) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    nuevoParticipante.comprobante = evt.target.result;
+                    completarRegistro(nuevoParticipante);
+                }
+                reader.readAsDataURL(filePagoInput.files[0]);
+            } else {
+                completarRegistro(nuevoParticipante);
+            }
+        }
+
+        function completarRegistro(part) {
+            inscritos.push(part);
+            localStorage.setItem('veloclick_inscritos', JSON.stringify(inscritos));
+            alert("¡Inscripción registrada con éxito!");
+            cerrarModalInscripcion();
+            renderizarEventos();
+            actualizarTablaAdmin();
+        }
+
+        function cerrarModalInscripcion() {
+            document.getElementById('modal-inscripcion').classList.add('hidden');
+            document.getElementById('form-inscripcion-participante').reset();
+        }
+
+        // --- ADMINISTRACIÓN GENERAL ---
+        function verifyAdminPassword() {
+            const pass = document.getElementById('admin-password').value;
+            const claveGuardada = localStorage.getItem('veloclick_pass') || 'admin123';
+            if (pass === claveGuardada) {
+                document.getElementById('admin-login').classList.add('hidden');
+                document.getElementById('admin-dashboard').classList.remove('hidden');
+                cargarFormularioPortada();
+                actualizarTablaAdmin();
+                renderizarEventosAdmin();
+            } else {
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        }
+
+        function logoutAdmin() {
+            document.getElementById('admin-dashboard').classList.add('hidden');
+            document.getElementById('admin-login').classList.remove('hidden');
+        }
+
+        function cambiarContrasena(e) {
+            e.preventDefault();
+            const actual = document.getElementById('clave-actual').value;
+            const nueva = document.getElementById('clave-nueva').value;
+            const guardada = localStorage.getItem('veloclick_pass') || 'admin123';
+
+            if (actual === guardada) {
+                localStorage.setItem('veloclick_pass', nueva);
+                alert("¡Clave actualizada correctamente!");
+                document.getElementById('clave-actual').value = '';
+                document.getElementById('clave-nueva').value = '';
+            } else {
+                alert("La contraseña actual es incorrecta.");
+            }
+        }
+
+        // Cargar Eventos al Formulario de Creación / Guardado
+        function guardarCarrera(e) {
+            e.preventDefault();
+            const idEdit = document.getElementById('edit-carrera-id').value;
+
+            const evData = {
+                id: idEdit || 'ev_' + Date.now(),
+                nombre: document.getElementById('add-carrera-nombre').value,
+                desc: document.getElementById('add-carrera-desc').value,
+                actividad: document.getElementById('add-carrera-actividad').value,
+                tipo: document.getElementById('add-carrera-tipo').value,
+                fecha: document.getElementById('add-carrera-fecha').value,
+                distancia: document.getElementById('add-carrera-distancia').value,
+                hora: document.getElementById('add-carrera-hora').value,
+                cupo: document.getElementById('add-carrera-cupo').value,
+                lugar: document.getElementById('add-carrera-lugar').value,
+                contactoEvento: document.getElementById('add-carrera-contacto-evento').value,
+                costo: document.getElementById('add-carrera-costo').checked,
+                contacto: document.getElementById('add-carrera-contacto').value,
+                img: idEdit ? (eventos.find(x => x.id === idEdit).img || "") : ""
+            };
+
+            const imgFile = document.getElementById('add-carrera-img-file');
+            if (imgFile.files.length > 0) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    evData.img = evt.target.result;
+                    guardarEnArregloEventos(evData, idEdit);
+                }
+                reader.readAsDataURL(imgFile.files[0]);
+            } else {
+                guardarEnArregloEventos(evData, idEdit);
+            }
+        }
+
+        function guardarEnArregloEventos(evData, idEdit) {
+            if (idEdit) {
+                const idx = eventos.findIndex(x => x.id === idEdit);
+                eventos[idx] = evData;
+            } else {
+                eventos.push(evData);
+            }
+            localStorage.setItem('veloclick_eventos', JSON.stringify(eventos));
+            alert("Evento cargado/actualizado.");
+            cancelarEdicion();
+            renderizarEventos();
+            renderizarEventosAdmin();
+            actualizarSelectEventos();
+        }
+
+        function editarEvento(id) {
+            const ev = eventos.find(e => e.id === id);
+            if (!ev) return;
+
+            document.getElementById('form-carrera-titulo').innerText = "Editar Evento";
+            document.getElementById('edit-carrera-id').value = ev.id;
+            document.getElementById('add-carrera-nombre').value = ev.nombre;
+            document.getElementById('add-carrera-desc').value = ev.desc;
+            document.getElementById('add-carrera-actividad').value = ev.actividad;
+            document.getElementById('add-carrera-tipo').value = ev.tipo;
+            document.getElementById('add-carrera-fecha').value = ev.fecha;
+            document.getElementById('add-carrera-distancia').value = ev.distancia;
+            document.getElementById('add-carrera-hora').value = ev.hora;
+            document.getElementById('add-carrera-cupo').value = ev.cupo;
+            document.getElementById('add-carrera-lugar').value = ev.lugar;
+            document.getElementById('add-carrera-contacto-evento').value = ev.contactoEvento || '';
+            document.getElementById('add-carrera-costo').checked = ev.costo;
+            document.getElementById('add-carrera-contacto').value = ev.contacto || '';
+
+            toggleFormContacto();
+            document.getElementById('btn-cancelar-edicion').classList.remove('hidden');
+            document.getElementById('btn-submit-carrera').innerText = "Guardar Cambios";
+        }
+
+        function cancelarEdicion() {
+            document.getElementById('form-nueva-carrera').reset();
+            document.getElementById('edit-carrera-id').value = '';
+            document.getElementById('form-carrera-titulo').innerText = "Cargar Nuevo Evento";
+            document.getElementById('btn-cancelar-edicion').classList.add('hidden');
+            document.getElementById('btn-submit-carrera').innerText = "Cargar Evento";
+            toggleFormContacto();
+        }
+
+        function eliminarEvento(id) {
+            if (confirm("¿Estás seguro de eliminar este evento? Se perderán todos sus participantes registrados.")) {
+                eventos = eventos.filter(e => e.id !== id);
+                inscritos = inscritos.filter(i => i.carreraId !== id);
+                localStorage.setItem('veloclick_eventos', JSON.stringify(eventos));
+                localStorage.setItem('veloclick_inscritos', JSON.stringify(inscritos));
+                renderizarEventos();
+                renderizarEventosAdmin();
+                actualizarSelectEventos();
+                actualizarTablaAdmin();
+            }
+        }
+
+        function renderizarEventosAdmin() {
+            const container = document.getElementById('admin-lista-eventos');
+            container.innerHTML = '';
+            
+            if (eventos.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-500">No hay eventos activos.</p>';
+                return;
+            }
+
+            eventos.forEach(ev => {
+                const div = document.createElement('div');
+                div.className = "flex items-center justify-between p-3 bg-slate-900 border border-slate-800 rounded-lg text-xs";
+                div.innerHTML = `
+                    <div>
+                        <p class="font-bold text-white">${ev.nombre}</p>
+                        <p class="text-slate-400">${ev.actividad} | ${invertirFecha(ev.fecha)}</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="editarEvento('${ev.id}')" class="bg-amber-500/10 hover:bg-amber-500 text-amber-400 hover:text-slate-950 p-2 rounded transition-colors" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="eliminarEvento('${ev.id}')" class="bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-slate-950 p-2 rounded transition-colors" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function actualizarSelectEventos() {
+            const select = document.getElementById('admin-select-eventos');
+            select.innerHTML = '<option value="">Selecciona un evento para ver los inscritos...</option>';
+            eventos.forEach(ev => {
+                const opt = document.createElement('option');
+                opt.value = ev.id;
+                opt.innerText = `${ev.nombre} (${invertirFecha(ev.fecha)})`;
+                select.appendChild(opt);
+            });
+        }
+
+        function actualizarTablaAdmin() {
+            const evId = document.getElementById('admin-select-eventos').value;
+            const container = document.getElementById('admin-tabla-container');
+            const tbody = document.getElementById('admin-tabla-inscritos');
+
+            if (!evId) {
+                container.classList.add('hidden');
+                return;
+            }
+
+            const ev = eventos.find(e => e.id === evId);
+            const filtrados = inscritos.filter(i => i.carreraId === evId);
+            
+            document.getElementById('admin-stats-cupos').innerText = `${filtrados.length}/${ev.cupo}`;
+            tbody.innerHTML = '';
+
+            if (filtrados.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500">No hay participantes registrados para esta actividad.</td></tr>';
+            } else {
+                filtrados.forEach(p => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-900/60";
+                    tr.innerHTML = `
+                        <td class="p-3">
+                            <p class="font-bold text-white text-sm">${p.nombre}</p>
+                            <p class="text-slate-400 text-[10px]">${p.email} | ${p.fono}</p>
+                        </td>
+                        <td class="p-3">
+                            <p class="text-slate-300 font-semibold">${p.rut}</p>
+                            <p class="text-slate-400 text-[10px]">${p.club}</p>
+                        </td>
+                        <td class="p-3">
+                            <p class="text-slate-300 font-semibold">${p.categoria}</p>
+                            <span class="bg-red-500/10 text-red-400 border border-red-500/20 px-1.5 py-0.5 rounded text-[10px] uppercase font-bold">${p.sangre}</span>
+                        </td>
+                        <td class="p-3">
+                            <p class="text-slate-300 font-medium">${p.emergenciaNombre}</p>
+                            <p class="text-emerald-400 text-[10px] font-semibold">${p.emergenciaFono}</p>
+                        </td>
+                        <td class="p-3">
+                            ${p.comprobante ? `<button onclick="abrirVisorComprobante('${p.comprobante}')" class="bg-blue-500/20 text-blue-400 hover:bg-blue-500 hover:text-white px-2 py-1 rounded text-[10px] font-bold"><i class="fa-solid fa-file-image"></i> Ver</button>` : `<span class="text-slate-500">No requerido</span>`}
+                        </td>
+                        <td class="p-3">
+                            <button onclick="eliminarParticipante('${p.id}')" class="bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-slate-950 p-1.5 rounded transition-colors"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+            container.classList.remove('hidden');
+        }
+
+        function abrirVisorComprobante(base64) {
+            const win = window.open();
+            win.document.write(`<iframe src="${base64}" frameborder="0" style="border:0; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%;" allowfullscreen></iframe>`);
+        }
+
+        function eliminarParticipante(partId) {
+            if (confirm("¿Seguro que deseas dar de baja este participante?")) {
+                inscritos = inscritos.filter(i => i.id !== partId);
+                localStorage.setItem('veloclick_inscritos', JSON.stringify(inscritos));
+                actualizarTablaAdmin();
+                renderizarEventos();
+            }
+        }
+
+        // --- SISTEMA AUXILIAR: CALENDARIO ---
+        function setViewMode(mode) {
+            viewMode = mode;
+            document.getElementById('btn-view-list').className = mode === 'list' ? "px-4 py-2 rounded-lg font-bold text-xs bg-emerald-500 text-slate-950 flex items-center gap-2 transition-all" : "px-4 py-2 rounded-lg font-bold text-xs text-slate-400 hover:text-white flex items-center gap-2 transition-all";
+            document.getElementById('btn-view-calendar').className = mode === 'calendar' ? "px-4 py-2 rounded-lg font-bold text-xs bg-emerald-500 text-slate-950 flex items-center gap-2 transition-all" : "px-4 py-2 rounded-lg font-bold text-xs text-slate-400 hover:text-white flex items-center gap-2 transition-all";
+
+            if (mode === 'calendar') {
+                document.getElementById('grid-carreras').classList.add('hidden');
+                document.getElementById('container-calendario').classList.remove('hidden');
+                renderizarCalendario();
+            } else {
+                document.getElementById('container-calendario').classList.add('hidden');
+                document.getElementById('grid-carreras').classList.remove('hidden');
+                renderizarEventos();
+            }
+        }
+
+        function renderizarCalendario() {
+            const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            document.getElementById('calendar-month-title').innerText = `${meses[currentMonth]} ${currentYear}`;
+            
+            const diasHeader = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+            const headerGrid = document.getElementById('calendar-grid-header');
+            headerGrid.innerHTML = '';
+            diasHeader.forEach(d => {
+                headerGrid.innerHTML += `<div>${d}</div>`;
+            });
+
+            const primerDia = new Date(currentYear, currentMonth, 1).getDay();
+            const diasMes = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+            const gridDays = document.getElementById('calendar-grid-days');
+            gridDays.innerHTML = '';
+
+            // Celdas vacías
+            for (let i = 0; i < primerDia; i++) {
+                gridDays.innerHTML += `<div class="bg-slate-950/20 p-2 rounded-lg"></div>`;
+            }
+
+            // Días activos
+            for (let d = 1; d <= diasMes; d++) {
+                const diaStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const filtrados = eventos.filter(e => e.fecha === diaStr && (filterActive === 'todos' || e.actividad === filterActive));
+
+                let eventMarkup = '';
+                filtrados.forEach(f => {
+                    const colorClass = f.actividad === 'Carrera' ? 'bg-red-500/20 text-red-400 border border-red-500/30' : f.actividad === 'Entrenamiento' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                    eventMarkup += `<div class="p-1 rounded text-[9px] font-bold ${colorClass} truncate mt-1">${f.nombre}</div>`;
+                });
+
+                gridDays.innerHTML += `
+                    <div class="bg-slate-950/80 p-2 border border-slate-900 rounded-xl flex flex-col justify-between min-h-[64px]">
+                        <span class="text-xs font-bold text-slate-500">${d}</span>
+                        <div>${eventMarkup}</div>
+                    </div>
+                `;
+            }
+        }
+
+        function prevMonth() {
+            currentMonth--;
+            if (currentMonth < 0) {
+                currentMonth = 11;
+                currentYear--;
+            }
+            renderizarCalendario();
+        }
+
+        function nextMonth() {
+            currentMonth++;
+            if (currentMonth > 11) {
+                currentMonth = 0;
+                currentYear++;
+            }
+            renderizarCalendario();
+        }
+
+        function filtrarEventos(tipo) {
+            filterActive = tipo;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.className = "filter-btn bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg text-xs font-bold transition-all";
+            });
+            event.target.className = "filter-btn bg-emerald-500 text-slate-950 px-4 py-2 rounded-lg text-xs font-bold transition-all";
+            renderizarEventos();
+        }
+
+        // --- EXPORTAR EXCEL ---
+        function descargarExcel() {
+            const evId = document.getElementById('admin-select-eventos').value;
+            const ev = eventos.find(e => e.id === evId);
+            const filtrados = inscritos.filter(i => i.carreraId === evId);
+
+            if (filtrados.length === 0) {
+                alert("No hay participantes para exportar.");
+                return;
+            }
+
+            const dataExport = filtrados.map((p, idx) => ({
+                "N°": idx + 1,
+                "Nombre": p.nombre,
+                "Identificación": p.rut,
+                "Correo": p.email,
+                "Celular": p.fono,
+                "Club/Team": p.club,
+                "Categoría": p.categoria,
+                "Grupo Sanguíneo": p.sangre,
+                "Contacto de Emergencia": p.emergenciaNombre,
+                "Fono de Emergencia": p.emergenciaFono
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(dataExport);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Inscritos");
+            XLSX.writeFile(workbook, `Inscritos_${ev.nombre.replace(/\s+/g, '_')}.xlsx`);
+        }
+
+        // Auxiliares Visuales e Inputs
+        function toggleFormContacto() {
+            const div = document.getElementById('container-contacto');
+            if (document.getElementById('add-carrera-costo').checked) {
+                div.classList.remove('hidden');
+                document.getElementById('add-carrera-contacto').setAttribute('required', 'true');
+            } else {
+                div.classList.add('hidden');
+                document.getElementById('add-carrera-contacto').removeAttribute('required');
+            }
+        }
+
+        function invertirFecha(fechaStr) {
+            if (!fechaStr) return '';
+            const p = fechaStr.split('-');
+            return `${p[2]}/${p[1]}/${p[0]}`;
+        }
+
+        function confirmarReinicio() {
+            if (confirm("ATENCIÓN: Se eliminarán de forma permanente todas las personalizaciones de portada, los eventos registrados y todas las inscripciones actuales. ¿Deseas continuar?")) {
+                localStorage.clear();
+                alert("El sistema se ha restablecido por completo.");
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
